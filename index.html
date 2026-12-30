@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PixelLock</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<script>document.documentElement.dataset.theme=localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
+<style>
+:root{--bg:#eef0fb;--card:#fff;--ink:#17143a;--mute:#5d5a7e;--line:#cfd0ea;--accent:#4b32e0;--hot:#ffb400}
+[data-theme=dark]{--bg:#121028;--card:#1d1a3b;--ink:#f1f0ff;--mute:#aaa6d0;--line:#39356a;--accent:#9d8cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Bricolage Grotesque',system-ui,sans-serif}
+header,main{max-width:1000px;margin:auto;padding:20px}
+header{display:flex;gap:12px;align-items:center}
+header b{font-size:1.3rem;margin-right:auto}
+h1{font-size:clamp(2.2rem,6vw,4rem);line-height:1;margin:.3em 0}
+p{color:var(--mute);max-width:60ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+input,button{font:inherit;border-radius:10px;padding:11px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.card input,.card button{width:100%;margin-top:10px}
+button{cursor:pointer}
+.go{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:800}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.drop{display:grid;place-items:center;min-height:240px;border:2px dashed var(--line);border-radius:12px;cursor:pointer;text-align:center;padding:10px;position:relative}
+.drop.over{border-color:var(--accent)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;height:100%}
+.drop:focus-within{outline:3px solid var(--hot)}
+img{max-width:100%;max-height:340px;border-radius:8px}
+.tabs{display:flex;gap:8px}.tabs button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;max-width:320px}
+.tiles i{aspect-ratio:1;border-radius:4px;background:var(--accent);transition:transform .7s}
+.msg{color:var(--ink);font-weight:800}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>PixelLock</b>
+<button id="theme" type="button">Switch theme</button>
+{% if user %}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{session.csrf}}"><button>Log out {{user}}</button></form>{% endif %}
+</header>
+<main>
+{% for m in get_flashed_messages() %}<p class="msg" role="alert">{{m}}</p>{% endfor %}
+{% if not user %}
+<div class="grid">
+<section><h1>Scramble your pictures. Keep the key.</h1>
+<p>Pixel shuffling, cellular automaton diffusion and AES-256 turn an image into noise that only your key can reverse.</p>
+<div class="tiles" id="tiles" aria-hidden="true"></div></section>
+<section class="card">
+<div class="tabs"><button type="button" data-tab="login" aria-pressed="true">Log in</button><button type="button" data-tab="signup" aria-pressed="false">Sign up</button></div>
+<form method="post" action="/login" id="auth">
+<input type="hidden" name="csrf" value="{{session.csrf}}">
+<input name="name" placeholder="Username" aria-label="Username" autocomplete="username" required minlength="3">
+<input name="password" type="password" placeholder="Password" aria-label="Password" required>
+<button class="go">Log in</button>
+</form></section></div>
+{% else %}
+<div class="tabs"><button type="button" data-mode="encrypt" aria-pressed="true">Encrypt</button><button type="button" data-mode="decrypt" aria-pressed="false">Decrypt</button></div>
+<div class="grid" style="margin-top:20px">
+<form class="card" id="work">
+<label class="drop" id="drop"><span id="hint">Drop an image here, or click to browse your computer</span><img id="before" alt="Selected image" hidden><input type="file" name="image" accept="image/*" required aria-label="Image"></label>
+<input type="password" name="key" placeholder="Secret key (6+ characters)" aria-label="Secret key" required minlength="6">
+<button class="go" id="run">Encrypt image</button>
+</form>
+<section class="card" aria-live="polite">
+<p id="status">Your result appears here. Images are processed in memory and not saved by the app.</p>
+<img id="after" alt="Result" hidden><a id="save" hidden><button type="button" class="go">Download PNG</button></a>
+</section></div>
+{% endif %}
+</main>
+<script>
+const $=s=>document.querySelector(s), all=s=>document.querySelectorAll(s);
+$('#theme').onclick=()=>{const d=document.documentElement.dataset;d.theme=localStorage.theme=d.theme==='dark'?'light':'dark'};
+const press=b=>b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+all('[data-tab]').forEach(b=>b.onclick=()=>{press(b);$('#auth').action='/'+b.dataset.tab;$('#auth .go').textContent=b.textContent;$('[name=password]').minLength=b.dataset.tab==='signup'?8:0});
+const box=$('#tiles');
+if(box){for(let i=0;i<36;i++){const t=document.createElement('i');t.style.opacity=.2+(i%6+Math.floor(i/6))/12;box.append(t)}
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setTimeout(()=>[...box.children].sort(()=>Math.random()-.5).forEach((t,i)=>box.append(t)),900)}
+if($('#work')){
+ let mode='encrypt';const file=$('[name=image]'),drop=$('#drop');
+ const clear=()=>{$('#after').hidden=$('#save').hidden=true};
+ all('[data-mode]').forEach(b=>b.onclick=()=>{press(b);mode=b.dataset.mode;$('#run').textContent=b.textContent+' image';clear()});
+ file.onchange=()=>{const f=file.files[0];if(!f)return;$('#before').src=URL.createObjectURL(f);$('#before').hidden=false;$('#hint').textContent=f.name;clear()};
+ ['dragover','dragleave','drop'].forEach(e=>drop.addEventListener(e,()=>drop.classList.toggle('over',e==='dragover')));
+ $('#work').onsubmit=async e=>{e.preventDefault();const run=$('#run'),m=mode;run.disabled=true;clear();$('#status').textContent='Working…';
+  try{const r=await fetch('/process/'+m,{method:'POST',headers:{'X-CSRF':'{{session.csrf}}'},body:new FormData(e.target)});
+   if(!r.ok)throw Error(r.status===413?'That file is over 40 MB.':await r.text());
+   const url=URL.createObjectURL(await r.blob());
+   $('#after').src=url;$('#save').href=url;$('#save').download=m+'ed.png';$('#after').hidden=$('#save').hidden=false;
+   $('#status').textContent=m==='encrypt'?'Encrypted. Keep your key; it cannot be recovered.':'Decrypted.';
+  }catch(err){$('#status').textContent=err.message}
+  run.disabled=false}}
+</script>
+</body></html>
